@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Telegram Bot QR Code Generator</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <style>
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            background: #2563eb;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+
+        /* Toast notification styles */
+        .toast {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 16px 24px;
+            border-radius: 8px;
+            color: white;
+            font-weight: 500;
+            z-index: 1000;
+            transform: translateX(120%);
+            transition: transform 0.3s ease-in-out;
+            max-width: 350px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+
+        .toast.show {
+            transform: translateX(0);
+        }
+
+        .toast.success {
+            background-color: #10b981;
+        }
+
+        .toast.error {
+            background-color: #ef4444;
+        }
+
+        .toast.warning {
+            background-color: #f59e0b;
+        }
+
+        .toast.info {
+            background-color: #3b82f6;
+        }
+
+        /* Loading spinner */
+        .spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(255,255,255,.3);
+            border-radius: 50%;
+            border-top-color: #fff;
+            animation: spin 1s ease-in-out infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Input validation styles */
+        .input-error {
+            border-color: #ef4444 !important;
+            box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.1) !important;
+        }
+
+        .error-message {
+            color: #ef4444;
+            font-size: 0.875rem;
+            margin-top: 0.5rem;
+            display: none;
+        }
+
+        .error-message.show {
+            display: block;
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-8">
+    <!-- Toast Container -->
+    <div id="toast" class="toast"></div>
+
+    <div class="max-w-4xl mx-auto">
+        <div class="bg-white rounded-2xl shadow-xl p-8">
+            <!-- Header -->
+            <div class="text-center mb-8">
+                <div class="inline-flex items-center justify-center w-16 h-16 bg-blue-100 rounded-full mb-4">
+                    <svg class="w-8 h-8 text-blue-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                    </svg>
+                </div>
+                <h1 class="text-3xl font-bold text-gray-900 mb-2">
+                    Telegram Bot QR Code Generator
+                </h1>
+                <p class="text-gray-600">
+                    Create a QR code for your contact collection bot
+                </p>
+            </div>
+
+            <!-- Controls -->
+            <div class="space-y-6 mb-8">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">
+                        Bot Username
+                    </label>
+                    <div class="flex items-center">
+                        <span class="inline-flex items-center px-4 py-3 bg-gray-100 border border-r-0 border-gray-300 rounded-l-lg text-gray-600">
+                            t.me/
+                        </span>
+                        <input
+                            type="text"
+                            id="botUsername"
+                            placeholder="your_bot_username"
+                            maxlength="32"
+                            class="flex-1 px-4 py-3 border border-gray-300 rounded-r-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all"
+                        />
+                    </div>
+                    <p id="usernameError" class="error-message">
+                        Username must be 5-32 characters, alphanumeric with underscores, ending in "bot"
+                    </p>
+                    <p class="text-sm text-gray-500 mt-2">
+                        Enter your bot username (without @). Must end with "bot".
+                    </p>
+                    <p id="charCount" class="text-sm text-gray-400 mt-1">0 / 32 characters</p>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">
+                        QR Code Size: <span id="sizeLabel">300</span>px
+                    </label>
+                    <input
+                        type="range"
+                        id="qrSize"
+                        min="200"
+                        max="500"
+                        step="50"
+                        value="300"
+                        class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer"
+                    />
+                    <div class="flex justify-between text-xs text-gray-500 mt-1">
+                        <span>Small (200px)</span>
+                        <span>Medium (350px)</span>
+                        <span>Large (500px)</span>
+                    </div>
+                </div>
+
+                <div class="flex items-center">
+                    <input
+                        type="checkbox"
+                        id="includeText"
+                        checked
+                        class="w-4 h-4 text-blue-600 rounded focus:ring-2 focus:ring-blue-500"
+                    />
+                    <label for="includeText" class="ml-2 text-sm text-gray-700">
+                        Include multilingual text (English, Russian, Kazakh)
+                    </label>
+                </div>
+
+                <button
+                    id="generateBtn"
+                    class="w-full bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700 transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                >
+                    <span id="generateBtnText">Generate QR Code</span>
+                    <span id="generateSpinner" class="spinner hidden"></span>
+                </button>
+            </div>
+
+            <!-- Empty State -->
+            <div id="emptyState" class="text-center py-12 text-gray-400">
+                <svg class="w-16 h-16 mx-auto mb-4 opacity-50" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                </svg>
+                <p>Enter your bot username and click Generate</p>
+            </div>
+
+            <!-- QR Code Result -->
+            <div id="resultSection" class="space-y-6 hidden">
+                <div class="bg-gray-50 rounded-xl p-8 flex flex-col items-center">
+                    <div id="qrContainer" class="hidden"></div>
+                    <canvas id="qrCanvas" class="border-4 border-white shadow-lg rounded-lg"></canvas>
+                </div>
+
+                <div class="flex gap-4">
+                    <button
+                        id="downloadBtn"
+                        class="flex-1 flex items-center justify-center gap-2 bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700 transition-colors font-medium"
+                    >
+                        <svg class="w-5 h-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                        </svg>
+                        Download PNG
+                    </button>
+                    <button
+                        id="copyLinkBtn"
+                        class="flex items-center justify-center gap-2 bg-gray-100 text-gray-700 px-6 py-3 rounded-lg hover:bg-gray-200 transition-colors font-medium"
+                    >
+                        <svg class="w-5 h-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                        </svg>
+                        Copy Link
+                    </button>
+                </div>
+
+                <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                    <h3 class="font-semibold text-blue-900 mb-2">Bot Link:</h3>
+                    <div class="flex items-center gap-2">
+                        <code id="botLink" class="text-sm bg-white px-3 py-2 rounded border border-blue-200 flex-1 overflow-x-auto"></code>
+                        <a id="testLink" href="#" target="_blank" class="text-blue-600 hover:text-blue-800 text-sm font-medium whitespace-nowrap">
+                            Test Link
+                        </a>
+                    </div>
+                </div>
+
+                <div class="bg-amber-50 border border-amber-200 rounded-lg p-4">
+                    <h3 class="font-semibold text-amber-900 mb-2">Usage Tips:</h3>
+                    <ul class="text-sm text-amber-800 space-y-1">
+                        <li>* Print the QR code at least 3x3 cm for best scanning</li>
+                        <li>* Test scanning from different distances before printing</li>
+                        <li>* Use high-quality paper for printed materials</li>
+                        <li>* Place QR codes at eye level on advertisements</li>
+                        <li>* Ensure good lighting when displaying QR codes</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="text-center mt-6 text-gray-500 text-sm">
+            <p>QR Code Generator for Telegram Bots</p>
+        </div>
+    </div>
+
+    <script>
+        // DOM Elements
+        const botUsernameInput = document.getElementById('botUsername');
+        const qrSizeInput = document.getElementById('qrSize');
+        const sizeLabel = document.getElementById('sizeLabel');
+        const includeTextCheckbox = document.getElementById('includeText');
+        const generateBtn = document.getElementById('generateBtn');
+        const generateBtnText = document.getElementById('generateBtnText');
+        const generateSpinner = document.getElementById('generateSpinner');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const copyLinkBtn = document.getElementById('copyLinkBtn');
+        const emptyState = document.getElementById('emptyState');
+        const resultSection = document.getElementById('resultSection');
+        const qrContainer = document.getElementById('qrContainer');
+        const qrCanvas = document.getElementById('qrCanvas');
+        const botLink = document.getElementById('botLink');
+        const testLink = document.getElementById('testLink');
+        const toast = document.getElementById('toast');
+        const charCount = document.getElementById('charCount');
+        const usernameError = document.getElementById('usernameError');
+
+        let currentUsername = '';
+        let toastTimeout = null;
+
+        // Toast notification system
+        function showToast(message, type = 'info', duration = 3000) {
+            // Clear existing timeout
+            if (toastTimeout) {
+                clearTimeout(toastTimeout);
+            }
+
+            // Set message and type
+            toast.textContent = message;
+            toast.className = `toast ${type}`;
+
+            // Show toast
+            requestAnimationFrame(() => {
+                toast.classList.add('show');
+            });
+
+            // Hide after duration
+            toastTimeout = setTimeout(() => {
+                toast.classList.remove('show');
+            }, duration);
+        }
+
+        // Validate bot username
+        function validateUsername(username) {
+            // Telegram bot username rules:
+            // - 5-32 characters
+            // - Alphanumeric and underscores only
+            // - Must end with "bot" (case insensitive)
+            // - Cannot start with a number
+
+            if (!username) {
+                return { valid: false, message: 'Please enter a bot username' };
+            }
+
+            if (username.length < 5) {
+                return { valid: false, message: 'Username must be at least 5 characters' };
+            }
+
+            if (username.length > 32) {
+                return { valid: false, message: 'Username cannot exceed 32 characters' };
+            }
+
+            if (!/^[a-zA-Z][a-zA-Z0-9_]*$/.test(username)) {
+                return { valid: false, message: 'Username must start with a letter and contain only letters, numbers, and underscores' };
+            }
+
+            if (!username.toLowerCase().endsWith('bot')) {
+                return { valid: false, message: 'Bot username must end with "bot"' };
+            }
+
+            return { valid: true };
+        }
+
+        // Show/hide input error
+        function setInputError(show, message = '') {
+            if (show) {
+                botUsernameInput.classList.add('input-error');
+                usernameError.textContent = message;
+                usernameError.classList.add('show');
+            } else {
+                botUsernameInput.classList.remove('input-error');
+                usernameError.classList.remove('show');
+            }
+        }
+
+        // Set loading state
+        function setLoading(loading) {
+            generateBtn.disabled = loading;
+            generateBtnText.textContent = loading ? 'Generating...' : 'Generate QR Code';
+            generateSpinner.classList.toggle('hidden', !loading);
+        }
+
+        // Update size label
+        qrSizeInput.addEventListener('input', () => {
+            sizeLabel.textContent = qrSizeInput.value;
+        });
+
+        // Handle username input
+        botUsernameInput.addEventListener('input', () => {
+            // Remove @ and spaces
+            let value = botUsernameInput.value.replace(/[@\s]/g, '');
+            botUsernameInput.value = value;
+
+            // Update character count
+            charCount.textContent = `${value.length} / 32 characters`;
+
+            // Clear error on input
+            setInputError(false);
+        });
+
+        // Generate QR code on button click
+        generateBtn.addEventListener('click', generateQRCode);
+
+        // Generate on Enter key
+        botUsernameInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                generateQRCode();
+            }
+        });
+
+        function generateQRCode() {
+            const username = botUsernameInput.value.trim();
+
+            // Validate username
+            const validation = validateUsername(username);
+            if (!validation.valid) {
+                setInputError(true, validation.message);
+                showToast(validation.message, 'error');
+                botUsernameInput.focus();
+                return;
+            }
+
+            setInputError(false);
+            setLoading(true);
+
+            currentUsername = username;
+            const botUrl = `https://t.me/${username}`;
+            const qrSize = parseInt(qrSizeInput.value);
+            const includeText = includeTextCheckbox.checked;
+
+            // Clear previous QR
+            qrContainer.innerHTML = '';
+
+            try {
+                // Generate QR code in hidden container
+                new QRCode(qrContainer, {
+                    text: botUrl,
+                    width: qrSize,
+                    height: qrSize,
+                    colorDark: '#000000',
+                    colorLight: '#ffffff',
+                    correctLevel: QRCode.CorrectLevel.H
+                });
+
+                // Wait for QR to render, then draw to canvas with text
+                setTimeout(() => {
+                    try {
+                        const qrImg = qrContainer.querySelector('img');
+                        const qrCanvasSrc = qrContainer.querySelector('canvas');
+
+                        if (qrImg) {
+                            if (qrImg.complete) {
+                                drawToCanvas(qrImg, qrSize, includeText);
+                                finishGeneration(botUrl);
+                            } else {
+                                qrImg.onload = () => {
+                                    drawToCanvas(qrImg, qrSize, includeText);
+                                    finishGeneration(botUrl);
+                                };
+                                qrImg.onerror = () => {
+                                    throw new Error('Failed to load QR image');
+                                };
+                            }
+                        } else if (qrCanvasSrc) {
+                            drawToCanvas(qrCanvasSrc, qrSize, includeText);
+                            finishGeneration(botUrl);
+                        } else {
+                            throw new Error('QR code generation failed');
+                        }
+                    } catch (err) {
+                        setLoading(false);
+                        showToast('Failed to generate QR code. Please try again.', 'error');
+                        console.error('QR generation error:', err);
+                    }
+                }, 150);
+            } catch (err) {
+                setLoading(false);
+                showToast('Failed to generate QR code. Please try again.', 'error');
+                console.error('QR generation error:', err);
+            }
+        }
+
+        function finishGeneration(botUrl) {
+            // Update UI
+            botLink.textContent = botUrl;
+            testLink.href = botUrl;
+            emptyState.classList.add('hidden');
+            resultSection.classList.remove('hidden');
+            setLoading(false);
+            showToast('QR code generated successfully!', 'success');
+        }
+
+        function drawToCanvas(source, qrSize, includeText) {
+            const ctx = qrCanvas.getContext('2d');
+            const textHeight = includeText ? 80 : 0;
+
+            qrCanvas.width = qrSize;
+            qrCanvas.height = qrSize + textHeight;
+
+            // White background
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, qrCanvas.width, qrCanvas.height);
+
+            // Draw QR code
+            ctx.drawImage(source, 0, 0, qrSize, qrSize);
+
+            if (includeText) {
+                // English text
+                ctx.fillStyle = '#000000';
+                ctx.font = 'bold 18px Arial, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('Scan to contact us', qrSize / 2, qrSize + 30);
+
+                // Russian text
+                ctx.font = '14px Arial, sans-serif';
+                ctx.fillStyle = '#666666';
+                ctx.fillText('Сканируйте для связи', qrSize / 2, qrSize + 50);
+
+                // Kazakh text
+                ctx.fillText('Байланысу үшін сканерлеңіз', qrSize / 2, qrSize + 70);
+            }
+        }
+
+        // Download QR code
+        downloadBtn.addEventListener('click', () => {
+            try {
+                const url = qrCanvas.toDataURL('image/png');
+                const link = document.createElement('a');
+                const filename = `telegram_bot_qr_${currentUsername}_${Date.now()}.png`;
+                link.download = filename;
+                link.href = url;
+                link.click();
+                showToast(`Downloaded as ${filename}`, 'success');
+            } catch (err) {
+                showToast('Failed to download QR code', 'error');
+                console.error('Download error:', err);
+            }
+        });
+
+        // Copy link to clipboard
+        copyLinkBtn.addEventListener('click', async () => {
+            const link = botLink.textContent;
+
+            try {
+                await navigator.clipboard.writeText(link);
+                showToast('Link copied to clipboard!', 'success');
+            } catch (err) {
+                // Fallback for older browsers
+                const textArea = document.createElement('textarea');
+                textArea.value = link;
+                textArea.style.position = 'fixed';
+                textArea.style.left = '-999999px';
+                document.body.appendChild(textArea);
+                textArea.select();
+
+                try {
+                    document.execCommand('copy');
+                    showToast('Link copied to clipboard!', 'success');
+                } catch (e) {
+                    showToast('Failed to copy link', 'error');
+                }
+
+                document.body.removeChild(textArea);
+            }
+        });
+    </script>
+</body>
+</html>
